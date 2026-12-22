@@ -3,6 +3,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Выживание в классе 3D</title>
+<link rel="icon" href="data:,">
 <script src="https://apis.google.com/_/scs/abc-static/_/js/k=gapi.lb.ru.ugidtXzoa70.O/m=debug_error/exm=gapi_iframes/rt=j/sv=1/d=1/ed=1/rs=AHpOoo_i-BJ1j_21jC_eCMo7zBFsydVtkg/cb=gapi.loaded_1?le=scs,fedcm_migration_mod" async=""></script><script src="https://apis.google.com/_/scs/abc-static/_/js/k=gapi.lb.ru.ugidtXzoa70.O/m=gapi_iframes/rt=j/sv=1/d=1/ed=1/rs=AHpOoo_i-BJ1j_21jC_eCMo7zBFsydVtkg/cb=gapi.loaded_0?le=scs" async=""></script><script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -37,7 +38,7 @@ input[type=text],input[type=password]{background:#102a43;color:#ffd166;border:1p
 .abtn{width:86px;height:40px;border-radius:8px;border:2px solid #ffd166;background:#486581;color:#fff;font-weight:800;font-size:11px;cursor:pointer;line-height:1.1}
 .abtn.fire{background:#2a9d8f}.abtn.dash{background:#3a86ff}.abtn.ice{background:#0077b6}.abtn.inv{background:#5a189a}
 </style>
-<script src="https://apis.google.com/js/api.js?onload=__iframefcb479328" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
+<script src="https://apis.google.com/js/api.js?onload=__iframefcb829623" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
 <body>
 <div class="hdr">
   <div>Время: <span id="tD">0.0</span>с</div>
@@ -86,7 +87,7 @@ input[type=text],input[type=password]{background:#102a43;color:#ffd166;border:1p
     <button type="button" class="sec" id="accOut">Выйти</button>
   </div>
   <div class="box" id="accBox">
-    <div class="srow"><span>Статус:</span><span id="accSt" style="color: rgb(6, 214, 160);">В сети как Timur</span></div>
+    <div class="srow"><span>Статус:</span><span id="accSt" style="color: rgb(6, 214, 160);">Проверяю сервер...</span></div>
     <div class="srow"><span>Имя игрока:</span><span id="accNm" style="color:#ffd166">Timur</span></div>
     <div class="srow"><span>Сервер:</span><span id="srvSt" style="color: rgb(6, 214, 160);">✅ подключён</span></div>
   </div>
@@ -411,10 +412,35 @@ function deskHit(c,ghost){
   if(!ghost)DESKS.forEach(d=>{
     const cx=Math.max(d.x-d.hx,Math.min(c.x,d.x+d.hx)),cz=Math.max(d.z-d.hz,Math.min(c.z,d.z+d.hz));
     const dx=c.x-cx,dz=c.z-cz,d2=dx*dx+dz*dz;
-    if(d2<c.r*c.r&&d2>0){const dist=Math.sqrt(d2);c.x+=(dx/dist)*(c.r-dist);c.z+=(dz/dist)*(c.r-dist)}
+    if(d2>0&&d2<c.r*c.r){const dist=Math.sqrt(d2);c.x+=(dx/dist)*(c.r-dist);c.z+=(dz/dist)*(c.r-dist)}
+    else if(d2===0){
+      /* Центр оказался внутри парты: выталкиваем через ближайшую сторону. */
+      const sides=[c.x-(d.x-d.hx),d.x+d.hx-c.x,c.z-(d.z-d.hz),d.z+d.hz-c.z];
+      const side=sides.indexOf(Math.min(...sides));
+      if(side===0)c.x=d.x-d.hx-c.r;
+      else if(side===1)c.x=d.x+d.hx+c.r;
+      else if(side===2)c.z=d.z-d.hz-c.r;
+      else c.z=d.z+d.hz+c.r;
+    }
   });
   c.x=Math.max(-RX+c.r,Math.min(RX-c.r,c.x));
   c.z=Math.max(-RZ+c.r,Math.min(RZ-c.r,c.z));
+}
+function segmentHitsDesk(x1,z1,x2,z2,pad){
+  /* Точное пересечение отрезка с партой, расширенной на радиус Евы. */
+  return DESKS.some(d=>{
+    let enter=0,exit=1;
+    const axes=[[x1,x2-x1,d.x-d.hx-pad,d.x+d.hx+pad],[z1,z2-z1,d.z-d.hz-pad,d.z+d.hz+pad]];
+    for(const a of axes){
+      const start=a[0],delta=a[1],min=a[2],max=a[3];
+      if(Math.abs(delta)<1e-9){if(start<min||start>max)return false;continue}
+      let t1=(min-start)/delta,t2=(max-start)/delta;
+      if(t1>t2){const tmp=t1;t1=t2;t2=tmp}
+      enter=Math.max(enter,t1);exit=Math.min(exit,t2);
+      if(enter>exit)return false;
+    }
+    return exit>=0&&enter<=1;
+  });
 }
 function resetGame(){
   el=0;hitsCount=0;bonusEloRun=0;bSpawnTm=4;curLvl=1;$('lvlD').textContent='1';
@@ -570,16 +596,22 @@ function step(dt){
     if(e.ab==='zigzag'){const pr=Math.sin(e.ang)*.7,zx=nx-nz*pr,zz=nz+nx*pr,zl=Math.hypot(zx,zz)||1;nx=zx/zl;nz=zz/zl}
     else if(e.ab==='blink'){if(e.tm<=0){e.tm=6;
       const bx=ep.x+nx*3.75,bz=ep.z+nz*3.75;
-      const blocked=(x,z)=>Math.abs(x)>RX-.9||Math.abs(z)>RZ-.9
-        ||DESKS.some(d=>Math.abs(x-d.x)<d.hx+.9&&Math.abs(z-d.z)<d.hz+.9);
-      let free=!blocked(bx,bz);
-      for(let s=1;s<5&&free;s++){const t=s/5;
-        if(blocked(ep.x+(bx-ep.x)*t,ep.z+(bz-ep.z)*t))free=false}
+      const blocked=(x,z)=>Math.abs(x)>RX-.9||Math.abs(z)>RZ-.9;
+      /* Ева может прыгать только по свободной траектории, не сквозь парты. */
+      const free=!blocked(bx,bz)&&!segmentHitsDesk(ep.x,ep.z,bx,bz,.9);
       if(free){ep.x=bx;ep.z=bz}}}
     else if(e.ab==='warp'){e.wt-=dt;if(e.wt<=0){e.wt=5;const wx=-15+Math.random()*30,wz=-10+Math.random()*20;
       if(!DESKS.some(dd=>Math.abs(wx-dd.x)<dd.hx+1&&Math.abs(wz-dd.z)<dd.hz+1)){ep.x=wx;ep.z=wz}}}
     else if(e.ab==='rage'){if(e.tm<=0)e.tm=6.5;if(e.tm>4.7)cs*=1.65}
-    ep.x+=nx*cs*dt;ep.z+=nz*cs*dt;
+    const moveX=nx*cs*dt,moveZ=nz*cs*dt;
+    if(e.ab==='blink'){
+      /* Не даём Еве пролететь парту между кадрами даже на высокой скорости. */
+      const parts=Math.max(1,Math.ceil(Math.hypot(moveX,moveZ)/(e.r*.45)));
+      for(let s=0;s<parts;s++){
+        ep.x+=moveX/parts;ep.z+=moveZ/parts;
+        const ec={x:ep.x,z:ep.z,r:e.r};deskHit(ec,false);ep.x=ec.x;ep.z=ec.z;
+      }
+    }else{ep.x+=moveX;ep.z+=moveZ}
     if(e.ab==='pull'&&me.inv<=0&&me.imm<=0){const pd=ep.distanceTo(p);
       if(pd<7.5&&pd>1.4){const pull=ep.clone().sub(p).setY(0).normalize();p.addScaledVector(pull,2.6*dt);
         const ppc={x:p.x,z:p.z,r:me.r};deskHit(ppc,false);p.x=ppc.x;p.z=ppc.z}}
@@ -1167,7 +1199,7 @@ accRefreshUI();
 ['ghOv','mpOv','ranksOv','accOv','frOv','overOv'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden')});
 lt=performance.now();
 requestAnimationFrame(loop);
-</script><canvas data-engine="three.js r149" width="784" height="1470" style="display: block; width: 392px; height: 735px;"></canvas>
+</script><canvas data-engine="three.js r149" width="1582" height="604" style="display: block; width: 791px; height: 302px;"></canvas>
 
 
 </body></html>
