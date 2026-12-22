@@ -37,7 +37,7 @@ input[type=text],input[type=password]{background:#102a43;color:#ffd166;border:1p
 .abtn{width:86px;height:40px;border-radius:8px;border:2px solid #ffd166;background:#486581;color:#fff;font-weight:800;font-size:11px;cursor:pointer;line-height:1.1}
 .abtn.fire{background:#2a9d8f}.abtn.dash{background:#3a86ff}.abtn.ice{background:#0077b6}.abtn.inv{background:#5a189a}
 </style>
-<script src="https://apis.google.com/js/api.js?onload=__iframefcb653818" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
+<script src="https://apis.google.com/js/api.js?onload=__iframefcb259927" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
 <body>
 <div class="hdr">
   <div>Время: <span id="tD">0.0</span>с</div>
@@ -338,7 +338,7 @@ function shootBullet(from,ice){
   buls.push({m:b,vx:dir.x*(ice?26:28),vz:dir.z*(ice?26:28),ice});
 }
 /* ============ СОСТОЯНИЕ И РЕЙТИНГ ============ */
-let st='menu',diff='norm',el=0,lt=0,best=0,elo=1000,hitsCount=0,bonusEloRun=0,bSpawnTm=4,curLvl=1,camFull=false;
+let st='menu',diff='norm',el=0,lt=0,best=0,elo=1000,baseElo=1000,hitsCount=0,bonusEloRun=0,bSpawnTm=4,curLvl=1,camFull=false;
 const RNAMES=['1. Новичок','2. Ученик','3. Дежурный','4. Бронза I','5. Бронза II','6. Серебро I','7. Серебро II','8. Золото I','9. Золото II','10. Платина I','11. Платина II','12. Алмаз I','13. Алмаз II','14. Мастер','15. Гроссмейстер','16. Элита класса','17. Чемпион перемены','18. Неуловимый','19. Мифический','20. Легенда 10К'];
 const RANKS=RNAMES.map((n,i)=>{
   const min=i===0?0:1000+i*450,max=i===18?9999:(i===19?Infinity:1000+(i+1)*450-1);
@@ -355,7 +355,13 @@ function renderRankModal(){$('rankModalElo').textContent=elo+' Эло';$('rankMo
 function loadStats(){const sb=readStore('cs3d_best'),sv=readStore('cs3d_elo');
   best=sb!==null?(parseFloat(sb)||0):0;elo=sv!==null?(parseInt(sv,10)||0):1000;if(sv==='0')elo=0;updateEloUI()}
 function saveStats(){writeStore('cs3d_best',best.toFixed(1));writeStore('cs3d_elo',elo);
-  if(cloud.on&&cloud.uid&&fbDb){try{fbDb.ref('users/'+cloud.uid).update({elo:elo,best:parseFloat(best.toFixed(1)),name:me.name})}catch(e){}}}
+  if(cloud.on&&cloud.uid&&fbDb){try{
+    const d=elo-baseElo;
+    if(d!==0)fbDb.ref('users/'+cloud.uid+'/elo').transaction(v=>Math.max(0,(v==null?1000:v)+d)).then(r=>{
+      if(r.committed){elo=(r.snapshot.val()==null?1000:r.snapshot.val());baseElo=elo;writeStore('cs3d_elo',elo);updateEloUI()}});
+    fbDb.ref('users/'+cloud.uid+'/best').transaction(v=>Math.max(v==null?0:v,parseFloat(best.toFixed(1))));
+    fbDb.ref('users/'+cloud.uid+'/name').set(me.name);
+  }catch(e){}}}
 function updateEloUI(){const rk=getRank(elo);
   ['bD','sbD'].forEach(i=>$(i).textContent=best.toFixed(1));
   $('eloHdr').textContent=elo;$('rankHdr').textContent=rk;
@@ -669,7 +675,7 @@ function fbStart(){
     fbAuth.onAuthStateChanged(u=>{
       if(u){cloud.uid=u.uid;
         fbDb.ref('users/'+u.uid).once('value').then(s=>{const v=s.val()||{};
-          if(v.elo!=null){elo=parseInt(v.elo,10)||0;updateEloUI()}
+          if(v.elo!=null){elo=parseInt(v.elo,10)||0;baseElo=elo;writeStore('cs3d_elo',elo);updateEloUI()}
           if(v.best!=null){best=parseFloat(v.best)||0;updateEloUI()}});
         fbDb.ref('friends/'+u.uid).on('value',()=>{const o=$('frOv');if(o&&!o.classList.contains('hidden'))frRefresh()});
         mpWatchInvites();
@@ -1153,7 +1159,7 @@ accRefreshUI();
 ['ghOv','mpOv','ranksOv','accOv','frOv','overOv'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden')});
 lt=performance.now();
 requestAnimationFrame(loop);
-</script><canvas data-engine="three.js r149" width="784" height="1470" style="display: block; width: 392px; height: 735px;"></canvas>
+</script><canvas data-engine="three.js r149" width="1582" height="604" style="display: block; width: 791px; height: 302px;"></canvas>
 
 
 </body></html>
