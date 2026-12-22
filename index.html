@@ -37,7 +37,7 @@ input[type=text],input[type=password]{background:#102a43;color:#ffd166;border:1p
 .abtn{width:86px;height:40px;border-radius:8px;border:2px solid #ffd166;background:#486581;color:#fff;font-weight:800;font-size:11px;cursor:pointer;line-height:1.1}
 .abtn.fire{background:#2a9d8f}.abtn.dash{background:#3a86ff}.abtn.ice{background:#0077b6}.abtn.inv{background:#5a189a}
 </style>
-<script src="https://apis.google.com/js/api.js?onload=__iframefcb259927" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
+<script src="https://apis.google.com/js/api.js?onload=__iframefcb797905" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
 <body>
 <div class="hdr">
   <div>Время: <span id="tD">0.0</span>с</div>
@@ -270,6 +270,7 @@ function spawnEnemy(i){
   const lbl=makeLabel(t.n,'#'+t.c.toString(16).padStart(6,'0'),2.8);lbl.position.y=2.8;g.add(lbl);
   g.position.set(c[0],0,c[1]);scene.add(g);
   ens.push({n:t.n,col:t.c,spd:t.s,ab:t.ab,r:.75,mesh:g,stun:0,tm:2.5+(i%3),ang:0,slowT:0,shield:t.ab==='shield',wt:4,label:lbl});
+  me.spd=t.s;
 }
 
 /* --- Пули и бонусы --- */
@@ -1159,7 +1160,7 @@ accRefreshUI();
 ['ghOv','mpOv','ranksOv','accOv','frOv','overOv'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden')});
 lt=performance.now();
 requestAnimationFrame(loop);
-</script><canvas data-engine="three.js r149" width="1582" height="604" style="display: block; width: 791px; height: 302px;"></canvas>
+</script><canvas data-engine="three.js r149" width="784" height="1470" style="display: block; width: 392px; height: 735px;"></canvas>
 
 
 </body></html>
