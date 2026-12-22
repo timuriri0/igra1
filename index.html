@@ -37,7 +37,7 @@ input[type=text],input[type=password]{background:#102a43;color:#ffd166;border:1p
 .abtn{width:86px;height:40px;border-radius:8px;border:2px solid #ffd166;background:#486581;color:#fff;font-weight:800;font-size:11px;cursor:pointer;line-height:1.1}
 .abtn.fire{background:#2a9d8f}.abtn.dash{background:#3a86ff}.abtn.ice{background:#0077b6}.abtn.inv{background:#5a189a}
 </style>
-<script src="https://apis.google.com/js/api.js?onload=__iframefcb451328" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
+<script src="https://apis.google.com/js/api.js?onload=__iframefcb653818" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
 <body>
 <div class="hdr">
   <div>Время: <span id="tD">0.0</span>с</div>
@@ -723,20 +723,25 @@ async function accRegister(){
 function accLogin(){
   const name=($('accName').value.trim()||'Игрок 1').slice(0,12),pass=$('accPass').value,st=$('accSt');
   const cur=accRead();
+  if(cur&&cur.in&&cur.n===name){st.textContent='Уже вошли как '+name;return}
+  if(cloud.on&&fbAuth){
+    st.textContent='Проверяю сервер...';
+    fbAuth.signInWithEmailAndPassword(name.toLowerCase()+'@ks-game.local',pass)
+      .then(()=>{accSetIn(name);$('accPass').value='';
+        st.textContent='Вошли с сервера ✅ (работает на всех устройствах)';st.style.color='#06d6a0'})
+      .catch(e=>{
+        const notFound=['auth/user-not-found','auth/invalid-credential','auth/wrong-password','auth/invalid-login-credentials'];
+        if(notFound.indexOf(e.code)>=0){
+          if(cur&&cur.n===name&&cur.h===accHash(pass)){st.textContent='Логин устарел (создан в старой версии) — придумай новый';return}
+          if(e.code==='auth/wrong-password'||e.code==='auth/invalid-credential'){st.textContent='Неверный код';return}
+          st.textContent='Аккаунта «'+name+'» нет — «Создать»';
+        }else st.textContent='Ошибка: '+(e.code||'сеть');
+      });
+    return;
+  }
   if(!cur||cur.n!==name){st.textContent='Аккаунта «'+name+'» нет — «Создать»';return}
   if(cur.h!==accHash(pass)){st.textContent='Неверный код';return}
   accSetIn(name);$('accPass').value='';
-  if(cloud.on&&fbAuth){
-    fbAuth.signInWithEmailAndPassword(name.toLowerCase()+'@ks-game.local',pass)
-      .then(()=>{st.textContent='Вошли, прогресс с сервера ✅';st.style.color='#06d6a0'})
-      .catch(e=>{
-        if(e.code==='auth/user-not-found'||e.code==='auth/invalid-credential'||e.code==='auth/wrong-password'||e.code==='auth/invalid-login-credentials'){
-          fbAuth.createUserWithEmailAndPassword(name.toLowerCase()+'@ks-game.local',pass)
-            .then(c=>{fbDb.ref('names/'+name.toLowerCase()).set(c.user.uid);fbDb.ref('users/'+c.user.uid).set({name,elo,best});st.textContent='Аккаунт создан на сервере ✅';st.style.color='#06d6a0'})
-            .catch(()=>{st.textContent='Вошли локально'});
-        }else st.textContent='Вошли локально';
-      });
-  }
 }
 function accLogout(){const cur=accRead();if(cur)accSave({n:cur.n,h:cur.h,in:false});
   if(cloud.uid&&fbDb){try{fbDb.ref('status/'+cloud.uid).remove()}catch(e){}}
@@ -1145,6 +1150,7 @@ loadStats();fbStart();
 const p0=accRead();if(p0&&p0.in){me.name=p0.n;$('n1').value=p0.n;
   me.label.material.map=makeLabel(p0.n,'#ffd166',3.2).material.map;me.label.material.needsUpdate=true}
 accRefreshUI();
+['ghOv','mpOv','ranksOv','accOv','frOv','overOv'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden')});
 lt=performance.now();
 requestAnimationFrame(loop);
 </script><canvas data-engine="three.js r149" width="784" height="1470" style="display: block; width: 392px; height: 735px;"></canvas>
