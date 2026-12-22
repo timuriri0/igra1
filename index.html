@@ -37,7 +37,7 @@ input[type=text],input[type=password]{background:#102a43;color:#ffd166;border:1p
 .abtn{width:86px;height:40px;border-radius:8px;border:2px solid #ffd166;background:#486581;color:#fff;font-weight:800;font-size:11px;cursor:pointer;line-height:1.1}
 .abtn.fire{background:#2a9d8f}.abtn.dash{background:#3a86ff}.abtn.ice{background:#0077b6}.abtn.inv{background:#5a189a}
 </style>
-<script src="https://apis.google.com/js/api.js?onload=__iframefcb247298" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
+<script src="https://apis.google.com/js/api.js?onload=__iframefcb451328" type="text/javascript" charset="UTF-8" gapi_processed="true"></script></head>
 <body>
 <div class="hdr">
   <div>Время: <span id="tD">0.0</span>с</div>
@@ -233,6 +233,13 @@ HATCHES.forEach(h=>{
   const l=makeLabel('ЛЮК '+h.id,'#06d6a0',2.4);l.position.set(h.x,2.2,h.z);scene.add(l);
 });
 
+/* --- Дверь: левый верхний угол ---
+   Враги уходят через неё, когда игрок невидим --- */
+const DOOR_IN={x:-17.2,z:-12.7},DOOR_OUT={x:-23.5,z:-19};
+const doorMesh=new THREE.Mesh(new THREE.BoxGeometry(3,3.4,.5),new THREE.MeshStandardMaterial({color:0x4a2c17}));
+doorMesh.position.set(-RX+.45,1.7,-RZ+.45);doorMesh.rotation.y=Math.PI/4;doorMesh.castShadow=true;scene.add(doorMesh);
+const doorL=makeLabel('ВХОД','#ffd166',2.2);doorL.position.set(-RX+1.6,3.8,-RZ+1.6);scene.add(doorL);
+
 /* --- Игрок --- */
 function makeUnit(color,ring){
   const g=new THREE.Group();
@@ -242,7 +249,7 @@ function makeUnit(color,ring){
   rim.rotation.x=Math.PI/2;rim.position.y=.06;g.add(rim);
   return g;
 }
-const me={name:'Игрок 1',mesh:makeUnit(0x1d3557,0xffd166),r:.8,spd:12,fx:0,fz:-1,cd:0,dcd:0,dtm:0,hcd:0,bst:0,icd:0,invCd:0,inv:0,ils:0,ilAng:0,label:null};
+const me={name:'Игрок 1',mesh:makeUnit(0x1d3557,0xffd166),r:.8,spd:12,fx:0,fz:-1,cd:0,dcd:0,dtm:0,hcd:0,bst:0,icd:0,invCd:0,inv:0,imm:0,ils:0,ilAng:0,label:null};
 me.label=makeLabel(me.name,'#ffd166',3.2);me.label.position.y=3;me.mesh.add(me.label);
 scene.add(me.mesh);
 const ilsMesh=new THREE.Mesh(new THREE.SphereGeometry(.45,12,10),new THREE.MeshStandardMaterial({color:0x06d6a0,emissive:0x06d6a0,emissiveIntensity:.6}));
@@ -440,7 +447,7 @@ function step(dt){
   /* --- игрок --- */
   me.cd=Math.max(0,me.cd-dt);me.dcd=Math.max(0,me.dcd-dt);me.dtm=Math.max(0,me.dtm-dt);
   me.hcd=Math.max(0,me.hcd-dt);me.bst=Math.max(0,me.bst-dt);
-  me.icd=Math.max(0,me.icd-dt);me.invCd=Math.max(0,me.invCd-dt);me.inv=Math.max(0,me.inv-dt);
+  me.icd=Math.max(0,me.icd-dt);me.invCd=Math.max(0,me.invCd-dt);me.inv=Math.max(0,me.inv-dt);me.imm=Math.max(0,me.imm-dt);
   const p=me.mesh.position;
   let mx=0,mz=0;
   if(!mp.downed){
@@ -464,13 +471,23 @@ function step(dt){
   me.mesh.traverse(o=>{if(o.material){o.material.transparent=me.inv>0||mp.downed;o.material.opacity=mp.downed?.4:(me.inv>0?.35:1)}});
 
   /* Ильсеяр */
-  if(me.ils>0&&!mp.downed){me.ils-=dt;me.ilAng+=dt*4;
+  if(me.ils>0&&!mp.downed){me.ils-=dt;me.ilAng+=dt*8;
     ilsMesh.visible=true;
-    ilsMesh.position.set(p.x+Math.cos(me.ilAng)*1.6,1.1,p.z+Math.sin(me.ilAng)*1.6);
-    ens.forEach(e=>{const d=e.mesh.position.distanceTo(ilsMesh.position);
-      if(d<4&&d>0.01){const push=ilsMesh.position.clone().sub(e.mesh.position).setY(0).normalize();
-        e.mesh.position.addScaledVector(push,(4-d)*dt*3)}});
+    ilsMesh.position.set(p.x+Math.cos(me.ilAng)*4,1.1,p.z+Math.sin(me.ilAng)*4);
+    ens.forEach(e=>{const d2=e.mesh.position.distanceTo(p);
+      if(d2<4&&d2>0.01){const push=e.mesh.position.clone().sub(p).setY(0).normalize();
+        e.mesh.position.addScaledVector(push,Math.min(4-d2,26*dt))}
+      const d=e.mesh.position.distanceTo(ilsMesh.position);
+      if(d<4.5&&d>0.01){const push=e.mesh.position.clone().sub(ilsMesh.position).setY(0).normalize();
+        e.mesh.position.addScaledVector(push,(4.5-d)*dt*6)}});
   }else ilsMesh.visible=false;
+
+  /* иммунитет: враги НЕ МОГУТ подойти ближе 4 метров */
+  if(me.imm>0){ilsMesh.visible=true;
+    ilsMesh.position.set(p.x+Math.cos(me.ilAng)*1.6,1.1,p.z+Math.sin(me.ilAng)*1.6);
+    ens.forEach(e=>{const d=e.mesh.position.distanceTo(p);
+      if(d<4&&d>0.01){const push=e.mesh.position.clone().sub(p).setY(0).normalize();
+        e.mesh.position.addScaledVector(push,Math.min(4-d,26*dt))}})}
 
   /* люки */
   if(me.hcd<=0&&!mp.downed)for(let i=0;i<2;i++){const h=HATCHES[i];
@@ -511,11 +528,25 @@ function step(dt){
   if(mp.on&&!mp.host){
     mpGuestPuppets(dt);
     if(!mp.downed){const p2=me.mesh.position;
-      for(let ei=0;ei<ens.length;ei++){const ep=ens[ei].mesh.position;
-        if(me.inv<=0&&Math.hypot(p2.x-ep.x,p2.z-ep.z)<1.45){mpDown(ens[ei].n);return}}}
+      for(let ei=0;ei<ens.length;ei++){if(ens[ei].gone)continue;const ep=ens[ei].mesh.position;
+        if(me.inv<=0&&me.imm<=0&&Math.hypot(p2.x-ep.x,p2.z-ep.z)<1.45){mpDown(ens[ei].n);return}}}
   }else{
   const mult=(1+Math.min(.4,el*.006))*(1+(curLvl-1)*.08);
   for(let ei=ens.length-1;ei>=0;ei--){const e=ens[ei],ep=e.mesh.position;
+    /* невидимость: враги уходят из класса через дверь */
+    if(me.inv>0){
+      if(e.stun>0)e.stun-=dt;
+      if(e.slowT>0)e.slowT-=dt;
+      if(!e.gone){
+        const ddx=DOOR_OUT.x-ep.x,ddz=DOOR_OUT.z-ep.z,dd=Math.hypot(ddx,ddz)||1;
+        e.mesh.rotation.y=Math.atan2(ddx,ddz);e.mesh.rotation.z=0;
+        e.mesh.traverse(o=>{if(o.material&&o.material.emissive)o.material.emissiveIntensity=0});
+        ep.x+=ddx/dd*11*dt;ep.z+=ddz/dd*11*dt;
+        if(dd<1.3){e.gone=true;e.mesh.visible=false}
+      }
+      continue;
+    }
+    if(e.gone){e.gone=false;e.mesh.visible=true;ep.x=DOOR_IN.x+(Math.random()*1.6-.8);ep.z=DOOR_IN.z+(Math.random()*1.6-.8)}
     if(e.slowT>0)e.slowT-=dt;
     if(e.stun>0){e.stun-=dt;e.mesh.rotation.z=Math.sin(el*20)*.15;
       e.mesh.traverse(o=>{if(o.material&&o.material.emissive)o.material.emissiveIntensity=.9});
@@ -535,14 +566,14 @@ function step(dt){
       if(!DESKS.some(dd=>Math.abs(wx-dd.x)<dd.hx+1&&Math.abs(wz-dd.z)<dd.hz+1)){ep.x=wx;ep.z=wz}}}
     else if(e.ab==='rage'){if(e.tm<=0)e.tm=6.5;if(e.tm>4.7)cs*=1.65}
     ep.x+=nx*cs*dt;ep.z+=nz*cs*dt;
-    if(e.ab==='pull'&&me.inv<=0){const pd=ep.distanceTo(p);
+    if(e.ab==='pull'&&me.inv<=0&&me.imm<=0){const pd=ep.distanceTo(p);
       if(pd<7.5&&pd>1.4){const pull=ep.clone().sub(p).setY(0).normalize();p.addScaledVector(pull,2.6*dt);
         const ppc={x:p.x,z:p.z,r:me.r};deskHit(ppc,false);p.x=ppc.x;p.z=ppc.z}}
     const ec={x:ep.x,z:ep.z,r:e.r};deskHit(ec,e.ab==='ghost');ep.x=ec.x;ep.z=ec.z;
     e.mesh.rotation.y=Math.atan2(nx,nz);
-    if(!mp.downed&&me.inv<=0&&Math.hypot(p.x-ep.x,p.z-ep.z)<1.45){if(mp.on){mpDown(e.n)}else{endMatch(e.n);return}}
+    if(!mp.downed&&me.inv<=0&&me.imm<=0&&Math.hypot(p.x-ep.x,p.z-ep.z)<1.45){if(mp.on){mpDown(e.n)}else{endMatch(e.n);return}}
     if(mp.on&&mp.host){Object.keys(mp.remotes).forEach(uid=>{const R=mp.remotes[uid];
-      if(R.mesh.visible&&!R.inv&&!R.down&&!mp.downList[uid]&&Math.hypot(R.mesh.position.x-ep.x,R.mesh.position.z-ep.z)<1.45){
+      if(R.mesh.visible&&!R.inv&&!R.imm&&!R.down&&!mp.downList[uid]&&Math.hypot(R.mesh.position.x-ep.x,R.mesh.position.z-ep.z)<1.45){
         mp.downList[uid]=true;R.down=true;mpDownFx(R);mpSendEv({t:'down',who:uid,by:e.n});
         mpHint('😵 '+(R.name||'Игрок')+' пойман — подойди к нему, чтобы восстановить!');
         if(mpAllDown()){mpSendOver(e.n);endMatch(e.n)}
@@ -552,7 +583,7 @@ function step(dt){
   updHUD();
 }
 function updHUD(){
-  $('tD').textContent=el.toFixed(1);$('cD').textContent=ens.length;
+  $('tD').textContent=el.toFixed(1);$('cD').textContent=ens.filter(e=>!e.gone).length;
   const ib=$('ilsBox');if(ib){if(me.ils>0){ib.classList.remove('hidden');
     $('ilsT').textContent=me.ils.toFixed(1)+'с';
     $('ilsBar').style.width=(me.ils/3*100)+'%'}
@@ -643,6 +674,12 @@ function fbStart(){
         fbDb.ref('friends/'+u.uid).on('value',()=>{const o=$('frOv');if(o&&!o.classList.contains('hidden'))frRefresh()});
         mpWatchInvites();
         try{fbDb.ref('status/'+u.uid).set({name:me.name,t:firebase.database.ServerValue.TIMESTAMP});fbDb.ref('status/'+u.uid).onDisconnect().remove()}catch(e){}
+        try{const a=accRead();
+          if(a&&a.in){
+            fbDb.ref('names/'+a.n.toLowerCase()).once('value').then(s=>{if(!s.exists())s.ref.set(u.uid)});
+            fbDb.ref('users/'+u.uid).once('value').then(s=>{if(!s.exists())s.ref.set({name:a.n,elo:elo,best:parseFloat(best.toFixed(1))})});
+          }
+        }catch(e){}
       }else cloud.uid=null;
     });
   }catch(e){cloud.on=false}
@@ -840,7 +877,9 @@ function mpBindRoom(){
 }
 function mpOnRoom(s){
   const r=s.val();
-  if(!r||!mp.on){if(mp.on)mpLeave(false);return}
+  if(!r||!mp.on){if(mp.on){const wasPlaying=(st==='playing');mpLeave(false);
+    if(wasPlaying){resetGame();st='menu';$('overOv').classList.add('hidden');$('startOv').classList.remove('hidden');
+      mpHint('🚪 Хост вышел из комнаты')}}return}
   const n=mpCount(r);
   if(!mp.host&&r.state==='wait'&&r.diff)diff=r.diff;
   /* --- обновляем модели всех игроков --- */
@@ -856,8 +895,8 @@ function mpOnRoom(s){
       R.mesh.visible=true;
       R.mesh.position.set(pd.x,0,pd.z);
       if(pd.ry!=null)R.mesh.rotation.y=pd.ry;
-      R.inv=pd.inv||0;
-      R.mesh.traverse(m=>{if(m.material){m.material.transparent=!!R.inv;m.material.opacity=R.inv?.35:1}});
+      R.inv=pd.inv||0;R.imm=pd.imm||0;
+      R.mesh.traverse(m=>{if(m.material){m.material.transparent=!!R.inv||!!R.imm;m.material.opacity=(R.inv||R.imm)?.35:1}});
     }
   });
   Object.keys(mp.remotes).forEach(uid=>{if(!seen[uid]){mp.remotes[uid].mesh.visible=false;delete mp.remotes[uid]}});
@@ -879,8 +918,8 @@ function mpNearest(ep){
   let bx=null,bz=null,bd=1e18,bInv=0;
   const p=me.mesh.position;
   const consider=(x,z,inv)=>{if(inv)return;const d=Math.hypot(x-ep.x,z-ep.z);if(d<bd){bd=d;bx=x;bz=z;bInv=inv}};
-  if(!mp.downed)consider(p.x,p.z,me.inv>0?1:0);
-  Object.keys(mp.remotes).forEach(uid=>{const R=mp.remotes[uid];if(R.mesh.visible&&!R.down)consider(R.mesh.position.x,R.mesh.position.z,R.inv)});
+  if(!mp.downed)consider(p.x,p.z,(me.inv>0||me.imm>0)?1:0);
+  Object.keys(mp.remotes).forEach(uid=>{const R=mp.remotes[uid];if(R.mesh.visible&&!R.down)consider(R.mesh.position.x,R.mesh.position.z,R.inv||R.imm)});
   return{x:bx,z:bz};
 }
 function mpSyncPuppets(list){
@@ -890,7 +929,7 @@ function mpSyncPuppets(list){
     g.position.set(t.x,0,t.z);scene.add(g);
     ens.push({n:t.n,col:t.c,spd:t.s||9,ab:t.ab||'none',r:.75,mesh:g,stun:0,tm:3,ang:0,slowT:0,shield:!!t.sh,label:lbl,puppet:true,tx:t.x,tz:t.z,try_:0});}
   for(let i=0;i<list.length&&i<ens.length;i++){const e=ens[i],t=list[i];
-    e.tx=t.x;e.tz=t.z;e.try_=t.ry||0;e.shield=!!t.sh;e.stun=Math.max(e.stun,t.st||0);e.slowT=t.sl||0;
+    e.tx=t.x;e.tz=t.z;e.try_=t.ry||0;e.shield=!!t.sh;e.gone=!!t.g;e.mesh.visible=!e.gone;e.stun=Math.max(e.stun,t.st||0);e.slowT=t.sl||0;
     if(e.label){e.label.material.map=makeLabel(e.n+(e.shield?' 🛡':''),e.shield?'#90e0ef':'#'+e.col.toString(16).padStart(6,'0'),2.8).material.map;e.label.material.needsUpdate=true}}
 }
 function mpSyncBons(list){
@@ -919,8 +958,8 @@ function mpOnEv(s){
     return}
   if(e.t==='revive'){if(mp.host)mp.downList[e.who]=false;
     const R=mp.remotes[e.who];if(R){R.down=false;R.mesh.rotation.z=0;
-      R.mesh.traverse(o=>{if(o.material){o.material.transparent=!!R.inv;o.material.opacity=R.inv?.35:1}})}
-    if(e.who===mp.myUid&&mp.downed){mp.downed=false;me.mesh.rotation.z=0;me.inv=3;
+      R.mesh.traverse(o=>{if(o.material){o.material.transparent=!!R.inv||!!R.imm;o.material.opacity=(R.inv||R.imm)?.35:1}})}
+    if(e.who===mp.myUid&&mp.downed){mp.downed=false;me.mesh.rotation.z=0;me.imm=3;
       me.mesh.traverse(o=>{if(o.material){o.material.transparent=false;o.material.opacity=1}});
       mpHint('✅ Тебя восстановили! Иммунитет 3 секунды');}
     return}
@@ -941,11 +980,11 @@ function mpNet(dt){
   if(!mp.on||!mp.roomRef)return;
   mp.netTm-=dt;if(mp.netTm>0)return;mp.netTm=.1;
   const p=me.mesh.position;
-  const o={x:+p.x.toFixed(2),z:+p.z.toFixed(2),ry:+me.mesh.rotation.y.toFixed(2),inv:me.inv>0?1:0};
+  const o={x:+p.x.toFixed(2),z:+p.z.toFixed(2),ry:+me.mesh.rotation.y.toFixed(2),inv:me.inv>0?1:0,imm:me.imm>0?1:0};
   try{mp.roomRef.child('players/'+mp.myUid).set(o)}catch(e){}
   if(mp.host){
     try{
-      mp.roomRef.child('en').set(ens.map(e=>({n:e.n,c:e.col,ab:e.ab,x:+e.mesh.position.x.toFixed(2),z:+e.mesh.position.z.toFixed(2),ry:+e.mesh.rotation.y.toFixed(2),st:+e.stun.toFixed(1),sl:+e.slowT.toFixed(1),sh:e.shield?1:0})));
+      mp.roomRef.child('en').set(ens.map(e=>({n:e.n,c:e.col,ab:e.ab,x:+e.mesh.position.x.toFixed(2),z:+e.mesh.position.z.toFixed(2),ry:+e.mesh.rotation.y.toFixed(2),st:+e.stun.toFixed(1),sl:+e.slowT.toFixed(1),sh:e.shield?1:0,g:e.gone?1:0})));
       mp.roomRef.child('bn').set(bons.map(b=>({id:b.id,t:b.t,x:+b.m.position.x.toFixed(1),z:+b.m.position.z.toFixed(1)})));
       mp.roomRef.child('lvl').set(curLvl);
     }catch(e){}
@@ -997,7 +1036,7 @@ function mpReviveTick(){
   Object.keys(mp.remotes).forEach(uid=>{const R=mp.remotes[uid];
     if(R.mesh.visible&&R.down&&Math.hypot(R.mesh.position.x-p.x,R.mesh.position.z-p.z)<1.7){
       R.down=false;R.mesh.rotation.z=0;
-      R.mesh.traverse(o=>{if(o.material){o.material.transparent=!!R.inv;o.material.opacity=R.inv?.35:1}});
+      R.mesh.traverse(o=>{if(o.material){o.material.transparent=!!R.inv||!!R.imm;o.material.opacity=(R.inv||R.imm)?.35:1}});
       mpSendEv({t:'revive',who:uid});
       if(mp.host)mp.downList[uid]=false;
       mpHint('💚 Ты восстановил '+(R.name||'игрока')+'!');
